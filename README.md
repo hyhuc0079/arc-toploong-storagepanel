@@ -8,9 +8,9 @@
 
 推荐当前实测环境升级至 [V3.1](toploong_integration_v31.sh)。保留 V3 自动 ADD 保护，仅修正空盘位验证：使用 SES 配置、状态和附加元素信息关联实际物理盘位，并与 SAS endpoint 交叉核对，不再将残留 PHY 协商速率作为空盘位条件。无需 RC1 手工授权，不重放 udev ADD，不修改原生热插拔规则。
 
-- 实测通过：V3 同盘位自动 Remap；V3.1 DSM 在线补丁、3→4 跨盘位 Remap、旧节点清理、DSM 原生 ADD、Disk id 4、udev SATA；现有阵列成员未观察到变化。
+- 实测通过：V3 同盘位自动 Remap；V3.1 DSM 在线补丁、3→4 跨盘位 Remap、旧节点清理、DSM 原生 ADD、Disk id 4、udev SATA；现有阵列成员未观察到变化。随后 Arc 持久化安装、Build Loader、DSM 冷启动验收通过：V3.1 自动部署，三份 DTB 哈希一致且与无测试盘的原冷启动基准相同，14 块 SATA 磁盘映射、阵列成员及面板配置保持正常。
 - 适用：下列指定硬件、PCIe 路径、enclosure identity 与 Arc/DSM 版本。SES 格式严格校验，旧槽清理仅限 1–15。不是通用 addon。
-- 待验收：V3.1 Arc 持久化冷启动、最终三份 DTB 哈希一致性、不同硬盘更换、16–24 号旧槽清理、多盘并发。不要在线拔出使用中的盘；不保证 RAID 修复或通用数据安全。
+- 待验收：不同硬盘更换、16–24 号旧槽清理、多盘并发。不要在线拔出使用中的盘；不保证 RAID 修复或通用数据安全。
 - 安装：已有 V3 在 DSM 用 `check/apply/restore`（临时热补丁），或在 Arc Config Mode 用 `arc-check/arc-apply/arc-restore`（持久化，需 Build Loader → Boot DSM）。V2/RC1 先升级 V3；V1/原生环境先按历史前置步骤部署 V2。详见[完整安装文档](docs/integration-v31.md)。
 - 冻结脚本：commit `b2a716c59b436175a4487204dab7c882b1006e59`，Git blob SHA-1 `82db7e8cf006d340082ccea49d7b436f750e29aa`。
 
