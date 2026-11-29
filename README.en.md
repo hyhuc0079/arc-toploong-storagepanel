@@ -1,9 +1,22 @@
 # Arc TOPLOONG StoragePanel
 
-**Dynamic physical bay mapping, automatic hotplug recognition, drive compatibility refresh and persistent DSM StoragePanel for the TOPLOONG 4U 24-bay chassis.**
+**Dynamic physical bay mapping, automatic hotplug remap, SES presence validation, drive compatibility refresh and persistent DSM StoragePanel for the TOPLOONG 4U 24-bay chassis.**
 
-[中文](README.md) · [Installation & rollback / 安装及回滚](docs/integration-v2.md)
+[中文](README.md) · [V3.1 installation & rollback](docs/integration-v31.md) · [Release notes](docs/release-v3.1.0.md)
 
+## V3.1 / v3.1.0 — hardware-validated on 2026-11-29
+
+The recommended version for the exact tested setup is [V3.1](toploong_integration_v31.sh). It retains V3's guarded automatic ADD remap and replaces stale negotiated-linkrate checks with SES configuration/status/AES slot mapping and endpoint cross-checks. No manual RC1 authorization, synthetic udev ADD or native rule changes.
+
+Verified: V3 same-bay remap, V3.1 runtime hotpatch and cross-bay remap from bay 3 to bay 4, stale node removal, native hotplugd ADD, correct DSM Disk ID and SATA classification, no observed changes to existing array membership.
+
+Upgrade from exact V3: DSM runtime `check/apply/restore` or Arc persistent `arc-check/arc-apply/arc-restore` followed by Build Loader and Boot DSM. V2/RC1 must first upgrade to V3. Stock/V1 requires the historical V2 prerequisite path. See the [complete guide](docs/integration-v31.md).
+
+This is site-specific, not a general-purpose addon. Stale-slot removal is limited to bays 1–15 and the observed SES layout. Persistent V3.1 cold boot, final DTB hash comparison, distinct replacement drive, bays 16–24 and concurrent hotplug remain unverified. Never remove an in-use disk or assume general RAID replacement safety.
+
+Frozen script commit: `b2a716c59b436175a4487204dab7c882b1006e59`; Git blob SHA-1: `82db7e8cf006d340082ccea49d7b436f750e29aa`.
+
+## Historical V2 baseline
 ![Real 24+1 layout screenshot from the earlier V2 panel validation](docs/storagepanel.webp)
 
 ## Integration V2 — hardware acceptance completed on 2026-11-27
@@ -21,7 +34,7 @@ TOPLOONG 4U 24-bay SAS expander, HUANANZHI X99 CH8, Xeon E5-2650 v4, LSI 9207-8i
 
 Cold boot correctly mapped disks 1, 2, 5 and 25. An HGST disk was added as Disk 6 via an online DTS update and udev refresh; restarting hdddb.service resolved the unverified status. After deploying Integration V2, the maintainer confirmed the final reboot and fully automatic hotplug/compatibility acceptance using a 1.5 TB disk. Raw logs for that last run were not supplied; other hardware and all 24 individual slots have not been verified.
 
-## Installation
+## Historical V2 installation
 
 This is a **site-specific, version-locked hardware-tested integration**, not a universal one-click addon. The exact tested installer embeds PCIe paths, enclosure identity and an onboard SATA port. Do not bypass hash or topology checks.
 
@@ -38,7 +51,7 @@ Check [SHA256SUMS](SHA256SUMS). Do not reinstall V2 over a successful installati
 
 The two installers and V1 source diff are in the repository root. Earlier standalone panel and static DTS files are retained for reference; see [legacy documentation](docs/legacy-static-en.md). The old DTS generator has not been independently hardware-tested.
 
-## Safety and limitations
+## Historical V2 safety and limitations
 
 Back up your data and loader image/configuration. Do not install during rebuilds or recovery. Do not initialize old disks while attempting migration. Live disk relocation/removal is intentionally not handled by the add-only guard. Unrecognized boot topology may fall back to stock numbering; inspect logs and actual Disk IDs. Arc or DSM updates may overwrite patches or fail version checks. Never bypass these checks.
 
