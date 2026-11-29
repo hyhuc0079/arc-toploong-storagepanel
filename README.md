@@ -4,6 +4,19 @@
 
 [English](README.en.md) · [安装及回滚 / Installation & rollback](docs/integration-v2.md) · [技术原理](docs/dts-mapping.md)
 
+## V3 RC1 — 2026-11-29 实验性热更换补丁（未实机验收）
+
+[独立升级脚本](toploong_integration_v3rc1.sh) 仅适用于已经安装 Integration V2 且 disks 归档与 V2 安装备份校验值一致的环境。V2 正式版保持不变。
+
+- 默认保留 V2 add-only 策略。DSM 管理员可临时在 `/run/toploong-v3.allow` 中写入授权的物理槽位（每行一个十进制编号），尝试受限的单事件 remap；重启后授权消失。
+- 只允许当前 ADD 磁盘及经验证为空的授权旧 HBA 槽位发生变更；拒绝其他在线映射、重复端口、未知拓扑和非 SATA 节点变更。空槽位清理目前仅随需要重建 DTB 的 ADD 事件执行，且只验证了 1–15 号位的 PHY 关系。
+- 延续 `flock` 串行更新，保留锁文件 inode，避免排队进程因删除锁文件而分裂互斥锁。锁本身不代表硬件拓扑稳定；仍需候选检查和提交前复核。
+- 计划后续支持多 ADD/REMOVE 事件合并、稳定拓扑快照及统一提交；RC1 尚不支持多个已变化槽位的自动批量 remap。DSM 的在线 syno_slot_mapping 行为仍待验证。不得用于生产阵列修复。
+
+Arc Config Mode 中下载脚本，先运行 `sh toploong_integration_v3rc1.sh check`，通过后才可 `sh toploong_integration_v3rc1.sh apply`，然后 Build Loader → Boot DSM。回滚：Arc Config Mode 下运行 `sh toploong_integration_v3rc1.sh restore` 后重新 Build Loader。
+
+安装前备份引导盘与数据；先空出测试槽位并冷启动核对映射与阵列。优先使用健康、无重要数据的备用盘验证，不创建测试存储池。此脚本的 check 仅验证版本、补丁锚点、语法与内置解析测试，不能代替实机验收。
+
 ## Integration V2 — 2026-11-27 实机验收通过
 
 ![24+1 布局实机截图（早期 V2 面板验证）](docs/storagepanel.webp)
