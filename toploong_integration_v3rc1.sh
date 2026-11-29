@@ -144,7 +144,7 @@ _toploong_v3_empty() (
 _toploong_live_v3() (
   _toploong_live_add_only "$1" && exit 0
   deny() { _log "TOPLOONG V3: refusing: $*"; exit 1; }
-  command -v flock >/dev/null 2>&1 && [ -e /proc/$/fd/3 ] || deny 'no disks lock'
+  command -v flock >/dev/null 2>&1 && [ -e /proc/$$/fd/3 ] || deny 'no disks lock'
   auth=/run/toploong-v3.allow
   [ -f "$auth" ] && [ ! -L "$auth" ] || deny 'no temporary authorization'
   awk 'NF!=1 || $1 !~ /^([1-9]|1[0-9]|2[0-4])$/ || seen[$1]++ {bad=1} END{exit (bad || NR==0)}' "$auth" || deny 'invalid authorization'
