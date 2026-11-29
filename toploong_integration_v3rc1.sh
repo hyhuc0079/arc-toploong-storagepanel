@@ -122,8 +122,9 @@ _toploong_v3_empty() (
     e=${x##*/}; p="/sys/class/sas_phy/phy-${e#expander-}:$phy"
     [ "$(cat "$p/phy_identifier" 2>/dev/null)" = "$phy" ] || exit 1
     [ "$(cat "$p/sas_address" 2>/dev/null)" = 0x500605b0000272bf ] || exit 1
+    [ "$(cat "$p/enable" 2>/dev/null)" = 1 ] || exit 1
     case "$(cat "$p/negotiated_linkrate" 2>/dev/null)" in
-      Unknown|'Phy disabled'|'Phy enabled; unknown link rate') ;;
+      Unknown|'Phy enabled; unknown link rate') ;;
       *) exit 1 ;;
     esac
   done
