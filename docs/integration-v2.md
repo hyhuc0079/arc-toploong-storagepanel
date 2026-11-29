@@ -1,5 +1,7 @@
 # Integration V2 — 安装、验证与回滚 / Installation, validation and rollback
 
+> 历史前置版本：当前推荐 V3.1。已有 V3 用户请直接使用 [V3.1 安装及回滚指南](integration-v31.md)，不要重新安装 V2。 / Historical prerequisite: use the V3.1 guide for an existing V3 deployment.
+
 ## 适用条件 / Prerequisites
 
 本指南对应 2026-11-27 实机验收的原始脚本，未改写安装逻辑。Arc 4.2.11 / SA6400 DSM 7.4.1-90080 / StorageManager 1.1.0-2018。请备份重要数据、引导盘及 Arc 配置。不要在存储池重建或恢复时安装。
