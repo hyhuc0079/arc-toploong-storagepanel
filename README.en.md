@@ -8,11 +8,11 @@
 
 The recommended version for the exact tested setup is [V3.1](toploong_integration_v31.sh). It retains V3's guarded automatic ADD remap and replaces stale negotiated-linkrate checks with SES configuration/status/AES slot mapping and endpoint cross-checks. No manual RC1 authorization, synthetic udev ADD or native rule changes.
 
-Verified: V3 same-bay remap, V3.1 runtime hotpatch and cross-bay remap from bay 3 to bay 4, stale node removal, native hotplugd ADD, correct DSM Disk ID and SATA classification, no observed changes to existing array membership.
+Verified: V3 same-bay remap, V3.1 runtime hotpatch and cross-bay remap from bay 3 to bay 4, stale node removal, native hotplugd ADD, correct DSM Disk ID and SATA classification, no observed changes to existing array membership. Persistent Arc installation, loader rebuild and DSM cold boot also passed: V3.1 deployed automatically, all three DTB hashes matched the earlier no-test-disk cold-boot baseline, and the 14 SATA disk mappings, array membership and panel configuration remained unchanged.
 
 Upgrade from exact V3: DSM runtime `check/apply/restore` or Arc persistent `arc-check/arc-apply/arc-restore` followed by Build Loader and Boot DSM. V2/RC1 must first upgrade to V3. Stock/V1 requires the historical V2 prerequisite path. See the [complete guide](docs/integration-v31.md).
 
-This is site-specific, not a general-purpose addon. Stale-slot removal is limited to bays 1–15 and the observed SES layout. Persistent V3.1 cold boot, final DTB hash comparison, distinct replacement drive, bays 16–24 and concurrent hotplug remain unverified. Never remove an in-use disk or assume general RAID replacement safety.
+This is site-specific, not a general-purpose addon. Stale-slot removal is limited to bays 1–15 and the observed SES layout. Distinct replacement drive, bays 16–24 and concurrent hotplug remain unverified. Never remove an in-use disk or assume general RAID replacement safety.
 
 Frozen script commit: `b2a716c59b436175a4487204dab7c882b1006e59`; Git blob SHA-1: `82db7e8cf006d340082ccea49d7b436f750e29aa`.
 
