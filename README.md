@@ -1,11 +1,20 @@
 # Arc TOPLOONG StoragePanel
 
-**拓普龙 4U 24 盘位机箱 — 动态物理盘位映射、热插拔自动识别、硬盘兼容性刷新及持久化 DSM 面板。**
+**拓普龙 4U 24 盘位机箱 — 动态物理盘位映射、自动热插拔 Remap、SES 在位检测、硬盘兼容性刷新及持久化 DSM 面板。**
 
-[English](README.en.md) · [安装及回滚 / Installation & rollback](docs/integration-v2.md) · [技术原理](docs/dts-mapping.md)
+[English](README.en.md) · [V3.1 安装、验证及回滚](docs/integration-v31.md) · [发行说明](docs/release-v3.1.0.md) · [技术原理](docs/dts-mapping.md)
 
-## V3 RC1 — 2026-11-29 实验性热更换补丁（未实机验收）
+## V3.1 / v3.1.0 — 2026-11-29 实机验证版本
 
+推荐当前实测环境升级至 [V3.1](toploong_integration_v31.sh)。保留 V3 自动 ADD 保护，仅修正空盘位验证：使用 SES 配置、状态和附加元素信息关联实际物理盘位，并与 SAS endpoint 交叉核对，不再将残留 PHY 协商速率作为空盘位条件。无需 RC1 手工授权，不重放 udev ADD，不修改原生热插拔规则。
+
+- 实测通过：V3 同盘位自动 Remap；V3.1 DSM 在线补丁、3→4 跨盘位 Remap、旧节点清理、DSM 原生 ADD、Disk id 4、udev SATA；现有阵列成员未观察到变化。
+- 适用：下列指定硬件、PCIe 路径、enclosure identity 与 Arc/DSM 版本。SES 格式严格校验，旧槽清理仅限 1–15。不是通用 addon。
+- 待验收：V3.1 Arc 持久化冷启动、最终三份 DTB 哈希一致性、不同硬盘更换、16–24 号旧槽清理、多盘并发。不要在线拔出使用中的盘；不保证 RAID 修复或通用数据安全。
+- 安装：已有 V3 在 DSM 用 `check/apply/restore`（临时热补丁），或在 Arc Config Mode 用 `arc-check/arc-apply/arc-restore`（持久化，需 Build Loader → Boot DSM）。V2/RC1 先升级 V3；V1/原生环境先按历史前置步骤部署 V2。详见[完整安装文档](docs/integration-v31.md)。
+- 冻结脚本：commit `b2a716c59b436175a4487204dab7c882b1006e59`，Git blob SHA-1 `82db7e8cf006d340082ccea49d7b436f750e29aa`。
+
+## 历史版本：V3 RC1（已被 V3/V3.1 取代）
 [独立升级脚本](toploong_integration_v3rc1.sh) 仅适用于已经安装 Integration V2 且 disks 归档与 V2 安装备份校验值一致的环境。V2 正式版保持不变。
 
 - 默认保留 V2 add-only 策略。DSM 管理员可临时在 `/run/toploong-v3.allow` 中写入授权的物理槽位（每行一个十进制编号），尝试受限的单事件 remap；重启后授权消失。
@@ -44,11 +53,11 @@ Arc Config Mode 中下载脚本，先运行 `sh toploong_integration_v3rc1.sh ch
 
 已验证冷启动 Disk 1、2、5、25；HGST 热插拔通过在线更新和 udev 属性刷新识别为 Disk 6，手动重启 hdddb.service 后状态由未验证变为良好。随后部署 Integration V2，完成 Arc Control 选项和配置保存；项目维护者确认最后一轮重启、1.5 TB 旧盘全自动热插拔及兼容性更新验收成功。最后一轮没有附原始日志，不据此宣称所有 24 个盘位或其他硬件都已测试。
 
-## 下载与安装
+## 历史 V2 下载与安装
 
 **版本及硬件限制：当前是实机验证版本，不是通用 Arc addon。** 安装包严格匹配指定版本的 Arc 源码，且物理映射包含本次测试机器的 PCIe 路径、SAS enclosure identifier 和板载 SATA 端口。其他机器即使机箱相同也可能不同。请先阅读完整[安装及回滚指南](docs/integration-v2.md)，不要绕过哈希或拓扑检查。
 
-当前安装顺序：
+历史 V2 安装顺序（V3.1 前置）：
 1. 从已验证的静态 DTS 环境部署 [Dynamic Disks V1](toploong_dynamic_install.sh)。
 2. 在 Arc Config Mode 部署 [Integration V2](toploong_integration_v2.sh)，它要求 V1 已安装且静态 DTS 已移除。
 3. Build Loader → Boot DSM。在 DSM 启用 Arc Control 补丁服务（如果尚未自动启用），选择 TOPLOONG_24_Bay / 1X1 并 Apply。
@@ -70,7 +79,7 @@ Arc Config Mode 中下载脚本，先运行 `sh toploong_integration_v3rc1.sh ch
 | [generate_dts.py](generate_dts.py) | 早期静态 DTS 生成工具，未单独实机验收 |
 | [docs/legacy-static-zh.md](docs/legacy-static-zh.md) | 历史静态 DTS 方案说明 |
 
-## 安全边界及致谢
+## 历史 V2 安全边界及致谢
 
 不建议热拔正在使用的磁盘或在线换位。V2 在线更新只允许新增槽位；改变拓扑时应正常关机并检查重启后的映射。启动阶段未知拓扑可能回退到原生编号，不能将其视为定制映射成功。先备份数据和引导盘，不要在阵列恢复期间安装，不要初始化待迁移旧盘。严格版本检查失败时停止操作。
 
