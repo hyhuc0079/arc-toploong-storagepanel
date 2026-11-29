@@ -1,6 +1,6 @@
 # Integration V3.1 (v3.1.0) — 安装、验证与回滚 / Installation, validation and rollback
 
-2026-11-29: single-disk same-bay and cross-bay automatic remap verified on the maintainer's DSM. V3.1 live hotpatch verified; Arc persistent build/cold boot is a separate acceptance step.
+2026-11-29: single-disk same-bay and cross-bay automatic remap verified on the maintainer's DSM. V3.1 live hotpatch and subsequent Arc persistent installation, loader rebuild and cold boot verified.
 
 ## 适用范围 / Scope
 
@@ -101,4 +101,5 @@ Emergency disable of guarded remap: create /run/toploong-v3.disable (does not di
 - V3.1 runtime: 18:14:39–44, SES checks passed twice in each guard invocation; candidate bay 4, other live maps unchanged; HDDDB refresh queued, native hotplugd ADD.
 - DTB internal_slot@3 removed, internal_slot@4 ata_port 0x11; synodisk Disk id 4 /dev/sata15 ST31000528AS, udev SATA.
 - 13 existing data arrays and Optane cache remained [1/1] [U]; md0/md1 retained existing [26/11]; no new rebuild reported. This is observational evidence, not a general guarantee.
-- Pending: V3.1 persistent build/cold boot, final three-DTB hash output, different replacement disk, bays 16–24 removal, concurrent hotplug, unrelated hardware. No claim of general RAID replacement safety or atomic multi-file DTB transaction.
+- Persistent installation and cold boot PASS (2026-11-29): Arc archive check/apply succeeded; rebuilt loader deployed V3.1 functions automatically. All three DTB files matched SHA-256 `3948a0144941e117f326c1081ab3406199a5e66c7bce79cfe7f6e5877fad969f`, identical to the earlier no-test-disk cold-boot baseline. DSM enumerated Disk IDs 1, 2, 5–15, 25; bays 3 and 4 empty. All 13 data arrays and Optane cache retained [1/1] [U]; md0/md1 retained [26/11] with unchanged membership; no rebuild shown. Panel config remained TOPLOONG_24_Bay-1X1. The hash check is for cold boot, not the earlier live cross-bay transaction.
+- Pending: different replacement disk, bays 16–24 removal, concurrent hotplug, unrelated hardware. No claim of general RAID replacement safety or atomic multi-file DTB transaction.
