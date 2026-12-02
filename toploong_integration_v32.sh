@@ -13,7 +13,7 @@ case "$ACTION" in check|apply|restore) ;; *) echo "usage: $0 check|apply|restore
 fail() { echo "ERROR: $*" >&2; exit 1; }
 hash_file() { sha256sum "$1" | awk '{print $1}'; }
 git_blob_sha1() {
-  n=$(wc -c < "$1" | tr -d ' ')
+  n=$(wc -c < "$1" | awk '{print $1}')
   { printf 'blob %s\000' "$n"; cat "$1"; } | sha1sum | awk '{print $1}'
 }
 find_one() {
