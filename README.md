@@ -4,6 +4,16 @@
 
 [English](README.en.md) · [V3.1 安装、验证及回滚](docs/integration-v31.md) · [发行说明](docs/release-v3.1.0.md) · [技术原理](docs/dts-mapping.md)
 
+## V3.2.0-rc1 — ARC 结构化适配器预览
+
+[安装脚本](toploong_integration_v32.sh) · [安装、验证与回滚](docs/integration-v32.md) · [RC1 发行说明](docs/release-v3.2.0-rc1.md)
+
+V3.2.0-rc1 面向 ARC 4.2.16 / Addons 26.12.02，尝试把原来依赖固定上游归档哈希的安装方式改为运行时结构锚点适配：动态读取 disks 与 StoragePanel addon，零 fuzz 应用 24+1 磁盘补丁，动态发现 Arc Control 的带哈希 UI bundle，并在隔离暂存区执行 V3/V3.1 检查后才提交两个 addon。未知结构会停止，不会强行修改。
+
+- `check` 不修改真实 Addons；`apply` 完成暂存、自检、双归档备份和哈希复核后再提交；`restore` 按安装后哈希保护回滚。
+- 目标仍是本项目指定的 X99-CH8 / SA6400 / LSI 9207-8i / TOPLOONG 24-bay / LSI 2U24 0500，不是通用 Arc addon。
+- **RC1 尚未完成本机 Build Loader、DSM 冷启动及硬件验收。V3.1 仍是最后一个实机验收通过的稳定版本。** 请先阅读完整文档，不要把 RC1 当作已验收的生产升级包。
+
 ## V3.1 / v3.1.0 — 2026-11-29 实机验证版本
 
 推荐当前实测环境升级至 [V3.1](toploong_integration_v31.sh)。保留 V3 自动 ADD 保护，仅修正空盘位验证：使用 SES 配置、状态和附加元素信息关联实际物理盘位，并与 SAS endpoint 交叉核对，不再将残留 PHY 协商速率作为空盘位条件。无需 RC1 手工授权，不重放 udev ADD，不修改原生热插拔规则。
