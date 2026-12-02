@@ -44,6 +44,7 @@ if [ "$ACTION" = restore ]; then
   [ -f "$LATEST" ] || fail 'V3.2 backup pointer not found'
   BNAME=$(cat "$LATEST")
   case "$BNAME" in toploong-integration-backup-v32-*) ;; *) fail 'invalid V3.2 backup pointer' ;; esac
+  case "$BNAME" in */*|*..*) fail 'unsafe V3.2 backup pointer' ;; esac
   B="$P3/$BNAME"
   [ -f "$B/hashes" ] && [ -f "$B/disks.tgz" ] && [ -f "$B/storagepanel.tgz" ] || fail 'V3.2 backup incomplete'
   [ "$(cat "$B/disks.path")" = "$D" ] && [ "$(cat "$B/storagepanel.path")" = "$P" ] || fail 'addon archive path changed'
@@ -87,7 +88,7 @@ ARC_BUILD=$(cat /mnt/p1/ARC-BUILD 2>/dev/null || echo unknown)
 ADDONS_VERSION=$(cat "$P3/addons/VERSION" 2>/dev/null || echo unknown)
 ORIG_D=$(hash_file "$D")
 ORIG_P=$(hash_file "$P")
-SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+SCRIPT_DIR=$(CDPATH= cd "$(dirname "$0")" && pwd)
 WORK=$(mktemp -d /tmp/toploong-v32.XXXXXX)
 trap 'rm -rf "$WORK"' EXIT
 DEPS="$WORK/deps"
@@ -338,6 +339,10 @@ tar -xzf "$STAGE_D" -C "$WORK/final-disks"
 FINAL_DS="$WORK/final-disks/root/usr/bin/disks.sh"
 grep -Fq '_toploong_v31_parse() {' "$FINAL_DS" || fail 'V3.1 SES parser missing from final disks archive'
 grep -Fq 'TOPLOONG V3: automatic ADD candidate' "$FINAL_DS" || fail 'V3 automatic-remap guard missing from final disks archive'
+tar -tzf "$STAGE_D" | grep -Fq './root/usr/lib/systemd/system/toploong-hdddb-refresh.timer' || fail 'HDDDB timer missing from final disks archive'
+tar -tzf "$STAGE_D" | grep -Fq './root/usr/lib/systemd/system/timers.target.wants/toploong-hdddb-refresh.timer' || fail 'HDDDB timer enable link missing from final disks archive'
+tar -tzf "$STAGE_P" | grep -Fq './root/usr/lib/systemd/system/toploong-control-panel.service' || fail 'Arc Control service missing from final panel archive'
+tar -tzf "$STAGE_P" | grep -Fq './root/usr/lib/systemd/system/multi-user.target.wants/toploong-control-panel.service' || fail 'Arc Control enable link missing from final panel archive'
 tar -tzf "$STAGE_P" | grep -Fq './root/usr/bin/toploong-panel.py' || fail 'TOPLOONG panel helper missing from final panel archive'
 tar -tzf "$STAGE_P" | grep -Fq './root/usr/bin/toploong-control-panel.py' || fail 'TOPLOONG Control helper missing from final panel archive'
 
@@ -361,6 +366,7 @@ B="$P3/$BNAME"
 mkdir "$B"
 cp -p "$D" "$B/disks.tgz"
 cp -p "$P" "$B/storagepanel.tgz"
+[ "$(hash_file "$B/disks.tgz")" = "$ORIG_D" ] && [ "$(hash_file "$B/storagepanel.tgz")" = "$ORIG_P" ] || fail 'backup archive verification failed'
 printf '%s\n' "$D" > "$B/disks.path"
 printf '%s\n' "$P" > "$B/storagepanel.path"
 printf '%s %s %s %s\n' "$ORIG_D" "$ORIG_P" "$FINAL_D_HASH" "$FINAL_P_HASH" > "$B/hashes"
