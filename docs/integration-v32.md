@@ -1,0 +1,85 @@
+# Integration V3.2.0-rc1 — ARC 结构化适配器
+
+> 状态：Release Candidate。V3.1 仍是最后一个完成实机冷启动验收的稳定版本。V3.2.0-rc1 已完成上游源码结构检查与安装流程设计，尚未完成本机 DSM Build Loader / 冷启动验收。
+
+## 目标与范围
+
+V3.2 将原来依赖固定 ARC Addons 文件哈希的安装方式，改为**运行时读取当前 Addons、按结构锚点适配**。当前源码基线为 ARC 4.2.16 / Addons 26.12.02。
+
+- 不预先写死上游 `disks/all.tgz`、`storagepanel/all.tgz` 或 StoragePanel JS 的哈希。
+- 动态磁盘补丁必须零 fuzz 匹配；关键函数、安装入口和面板注入点必须唯一匹配。
+- Arc Control 的带哈希 JS bundle 在 DSM 运行时按文件名及 source map 动态发现。
+- 已知结构可自动适配；未知结构、锚点缺失或重复时 fail closed，不尝试猜测式修改。
+- V3、V3.1 的磁盘自动 Remap 与 SES 空槽位保护由原有已验证脚本在隔离暂存区执行，随后才生成最终 disks addon。
+- 同时处理 disks、StoragePanel 两个 addon，并集成 HDDDB 延迟刷新及 Arc Control 面板入口。
+
+这不是通用 Arc addon。目标硬件仍为 HUANANZHI X99-CH8、SA6400、LSI 9207-8i IT、TOPLOONG 24-bay、LSI 2U24 0500 expander，使用项目已验证的 PCIe 路径和 enclosure identity。
+
+## 安装前提
+
+1. 在 Arc Config Mode 操作，不要在 DSM 运行该安装器。
+2. 备份 ARC 引导盘/配置，并确保已有可恢复的引导盘。
+3. 移除或确认不存在 `/mnt/p3/users/model.dts`、`/mnt/p3/users/SA6400.dts` 等静态 DTS 覆盖文件。
+4. 确保 ARC Config Mode 可用 `curl`、`patch`、`sha256sum`、`tar`、`bash`、`python3` 等工具。依赖脚本也可放在安装器同目录，避免在线下载。
+5. 不要在阵列恢复、磁盘初始化或其他存储维护操作期间执行。
+
+## 下载与安装
+
+在 Arc Config Mode 以 root 执行：
+
+```sh
+cd /tmp
+curl -4 -fL --connect-timeout 10 --max-time 120 \
+  https://raw.githubusercontent.com/hyhuc0079/arc-toploong-storagepanel/v3.2-rc1/toploong_integration_v32.sh \
+  -o toploong_integration_v32.sh
+
+sh /tmp/toploong_integration_v32.sh check
+# 只有出现 CHECK OK 才继续
+sh /tmp/toploong_integration_v32.sh apply
+```
+
+`check` 会将当前两个 addon 解压到临时目录，完成结构锚点、补丁、shell/Python 语法检查，并在隔离的临时 P3 目录中运行 V3 与 V3.1 的 check/apply 自检。它不会修改真实的 Addons 归档。
+
+`apply` 会重新执行完整暂存流程；所有检查通过后，才备份并替换真实的 `disks/all.tgz` 与 `storagepanel/all.tgz`。备份位于：
+
+```
+/mnt/p3/toploong-integration-backup-v32-<addons-version>-<timestamp>/
+```
+
+其中包含原始两个归档、原始/新归档 SHA-256、归档路径和安装清单。最新备份目录由 `/mnt/p3/toploong-integration-backup-v32.latest` 指向。
+
+安装成功后回到 ARC 菜单，执行 **Build Loader**，然后 Boot DSM。不要在应用补丁后直接选择 Update Loader 覆盖当前构建。
+
+## DSM 启动验收
+
+V3.2.0-rc1 的静态检查不等于硬件验收。首次启动后至少核对：
+
+```sh
+grep -nE '_toploong_v31_parse|_toploong_v31_table|SES and SAS endpoints' /usr/bin/disks.sh
+sha256sum /etc/model.dtb /etc.defaults/model.dtb /run/model.dtb
+synodisk --enum
+cat /proc/mdstat
+cat /usr/arc/storagepanel.conf
+systemctl status toploong-hdddb-refresh.timer
+systemctl status toploong-control-panel.service
+```
+
+确认三份 DTB 一致、24+1 盘位映射正确、Disk ID 与更新前一致、现有 md 成员未发生意外变化、面板配置为 `TOPLOONG_24_Bay-1X1`，并检查 StoragePanel 与 Arc Control UI。完成这些检查之前，不要进行在线换盘或热插拔验收。
+
+## 回滚
+
+在 Arc Config Mode、Build Loader 之前执行：
+
+```sh
+sh /tmp/toploong_integration_v32.sh restore
+```
+
+回滚会先核对当前两个归档与 V3.2 安装后的哈希，再恢复对应备份中的原始归档。若当前归档已被其他更新或手工操作改变，回滚会拒绝执行。恢复后重新 Build Loader，再启动 DSM。
+
+## 兼容策略与限制
+
+- ARC 4.2.16 / Addons 26.12.02 是当前结构检查基线。
+- 后续 ARC/Addons 版本只有在所有补丁区块、安装入口和 StoragePanel 注入锚点仍匹配时才会自动适配。
+- 新版改变文件结构或锚点时，安装器会停止；需要先更新适配规则，不能绕过检查。
+- 项目自有依赖通过 Git blob SHA-1 固定到已验证提交；这与不固定上游 Addons 哈希并不矛盾。
+- 当前尚未完成本机 Build Loader、DSM 冷启动、24 盘位、mdstat、HDDDB timer、Arc Control UI 与 PWM 联动验收。V3.1 保持稳定版地位。
