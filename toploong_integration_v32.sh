@@ -151,6 +151,7 @@ cp "$HDDDB_SCRIPT" "$WORK/disks/root/usr/bin/toploong-hdddb-refresh.sh"
 cp "$HDDDB_TIMER" "$WORK/disks/root/usr/lib/systemd/system/toploong-hdddb-refresh.timer"
 cp "$HDDDB_SERVICE" "$WORK/disks/root/usr/lib/systemd/system/toploong-hdddb-refresh.service"
 chmod 755 "$WORK/disks/root/usr/bin/toploong-hdddb-refresh.sh"
+chmod 644 "$WORK/disks/root/usr/lib/systemd/system/toploong-hdddb-refresh.timer" "$WORK/disks/root/usr/lib/systemd/system/toploong-hdddb-refresh.service"
 ln -sfn /usr/lib/systemd/system/toploong-hdddb-refresh.timer "$WORK/disks/root/usr/lib/systemd/system/timers.target.wants/toploong-hdddb-refresh.timer"
 
 [ "$(grep -Fc 'cp -vpf /usr/bin/disks.sh /tmpRoot/usr/bin/disks.sh' "$DI")" = 1 ] || fail 'disks/install.sh late-copy anchor changed'
@@ -277,6 +278,7 @@ cp "$PANEL_HELPER" "$WORK/panel/root/usr/bin/toploong-panel.py"
 cp "$CONTROL_HELPER" "$WORK/panel/root/usr/bin/toploong-control-panel.py"
 cp "$CONTROL_SERVICE" "$WORK/panel/root/usr/lib/systemd/system/toploong-control-panel.service"
 chmod 755 "$WORK/panel/root/usr/bin/toploong-panel.py" "$WORK/panel/root/usr/bin/toploong-control-panel.py"
+chmod 644 "$WORK/panel/root/usr/lib/systemd/system/toploong-control-panel.service"
 ln -sfn /usr/lib/systemd/system/toploong-control-panel.service "$WORK/panel/root/usr/lib/systemd/system/multi-user.target.wants/toploong-control-panel.service"
 
 [ "$(grep -Fc 'cp -pf /usr/bin/storagepanel.sh /tmpRoot/usr/bin/storagepanel.sh' "$PI")" = 1 ] || fail 'storagepanel/install.sh late-copy anchor changed'
@@ -374,6 +376,7 @@ printf '%s %s %s %s\n' "$ORIG_D" "$ORIG_P" "$FINAL_D_HASH" "$FINAL_P_HASH" > "$B
 
 cp "$STAGE_D" "$D.toploong-v32-new"
 cp "$STAGE_P" "$P.toploong-v32-new"
+chmod 644 "$D.toploong-v32-new" "$P.toploong-v32-new"
 mv -f "$D.toploong-v32-new" "$D"
 if ! mv -f "$P.toploong-v32-new" "$P"; then
   cp -p "$B/disks.tgz" "$D.toploong-v32-rollback"
