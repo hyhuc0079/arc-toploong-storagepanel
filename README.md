@@ -4,17 +4,15 @@
 
 [English](README.en.md) · [V3.1 安装、验证及回滚](docs/integration-v31.md) · [发行说明](docs/release-v3.1.0.md) · [技术原理](docs/dts-mapping.md)
 
-## V3.2.0-rc1 — ARC 结构化适配器与 M.2 三槽热补丁
+## V3.2.0-rc2 — 安装脚本已集成 M.2 布局修复
 
-实机已确认前置 24 槽、Internal SSD 25 号位和三块 M.2 同时显示。已有 24+1 布局的用户可单独使用 [DSM 热补丁](toploong_m2_v2.py)，按[检查、应用和回滚步骤](docs/integration-v32.md#m2)操作。热补丁固定显示一行三槽，重建面板后可能需要重新应用。
+[安装脚本](toploong_integration_v32.sh) · [从 RC1 升级、验证与回滚](docs/integration-v32.md) · [RC2 发行说明](docs/release-v3.2.0-rc2.md)
 
-[安装脚本](toploong_integration_v32.sh) · [安装、验证与回滚](docs/integration-v32.md) · [RC1 发行说明](docs/release-v3.2.0-rc1.md)
+拓普龙 24+1 面板在启动时根据 Arc 检测结果和 NVMe 控制器数量扩容。旧配置为 1X1、检测到三块盘时会保存 1X3。可在 Arc Control 选择更大的布局。无需另跑 Hotfix V2。
 
-V3.2.0-rc1 面向 ARC 4.2.16 / Addons 26.12.02，尝试把原来依赖固定上游归档哈希的安装方式改为运行时结构锚点适配：动态读取 disks 与 StoragePanel addon，零 fuzz 应用 24+1 磁盘补丁，动态发现 Arc Control 的带哈希 UI bundle，并在隔离暂存区执行 V3/V3.1 检查后才提交两个 addon。未知结构会停止，不会强行修改。
+在 Arc Config Mode 运行安装器，先 check，再 apply，成功后 Build Loader → Boot DSM。RC1 用户保留原始备份即可原地升级。安装器仍面向指定 SA6400 / X99-CH8 / LSI 9207-8i 环境。
 
-- `check` 不修改真实 Addons；`apply` 完成暂存、自检、双归档备份和哈希复核后再提交；`restore` 按安装后哈希保护回滚。
-- 目标仍是本项目指定的 X99-CH8 / SA6400 / LSI 9207-8i / TOPLOONG 24-bay / LSI 2U24 0500，不是通用 Arc addon。
-- **RC1 尚未完成本机 Build Loader、DSM 冷启动及硬件验收。V3.1 仍是最后一个实机验收通过的稳定版本。** 请先阅读完整文档，不要把 RC1 当作已验收的生产升级包。
+三槽显示已通过独立热补丁实机验证。RC2 已通过离线安装、升级、回滚和面板模拟，仍待完整 DSM 冷启动验收。V3.1 仍为最近完成硬件验收的稳定版本。
 
 ## V3.1 / v3.1.0 — 2026-11-29 实机验证版本
 

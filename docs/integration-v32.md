@@ -1,6 +1,6 @@
-# Integration V3.2.0-rc1 — ARC 结构化适配器
+# Integration V3.2.0-rc2 — ARC 结构化适配器
 
-> 状态：Release Candidate。V3.1 仍是最后一个完成实机冷启动验收的稳定版本。V3.2.0-rc1 已完成上游源码结构检查与安装流程设计，尚未完成本机 DSM Build Loader / 冷启动验收。
+> 状态：Release Candidate。V3.1 仍是最后一个完成实机冷启动验收的稳定版本。V3.2.0-rc2 已完成上游源码结构检查与安装流程设计，尚未完成本机 DSM Build Loader / 冷启动验收。
 
 ## 目标与范围
 
@@ -23,6 +23,10 @@ V3.2 将原来依赖固定 ARC Addons 文件哈希的安装方式，改为**运�
 4. 确保 ARC Config Mode 可用 `curl`、`patch`、`sha256sum`、`tar`、`bash`、`python3` 等工具。依赖脚本也可放在安装器同目录，避免在线下载。
 5. 不要在阵列恢复、磁盘初始化或其他存储维护操作期间执行。
 
+## 从 RC1 升级
+
+保留原始 `toploong-integration-backup-v32.latest` 及其指向的目录。安装器核对 RC1 版本、路径、当前归档和备份哈希，再从原始 Addons 重新生成 RC2。无需先恢复 RC1，也无需在 DSM 另跑热补丁。若缺失备份或归档不匹配，停止并检查来源。安装时不要更新 Addons。
+
 ## 下载与安装
 
 在 Arc Config Mode 以 root 执行：
@@ -43,7 +47,7 @@ sh /tmp/toploong_integration_v32.sh apply
 `apply` 会重新执行完整暂存流程；所有检查通过后，才备份并替换真实的 `disks/all.tgz` 与 `storagepanel/all.tgz`。备份位于：
 
 ```
-/mnt/p3/toploong-integration-backup-v32-<addons-version>-<timestamp>/
+/mnt/p3/toploong-integration-backup-v32-rc2-<addons-version>-<timestamp>/
 ```
 
 其中包含原始两个归档、原始/新归档 SHA-256、归档路径和安装清单。最新备份目录由 `/mnt/p3/toploong-integration-backup-v32.latest` 指向。
@@ -52,7 +56,7 @@ sh /tmp/toploong_integration_v32.sh apply
 
 ## DSM 启动验收
 
-V3.2.0-rc1 的静态检查不等于硬件验收。首次启动后至少核对：
+V3.2.0-rc2 的静态检查不等于硬件验收。首次启动后至少核对：
 
 ```sh
 grep -nE '_toploong_v31_parse|_toploong_v31_table|SES and SAS endpoints' /usr/bin/disks.sh
@@ -64,14 +68,22 @@ systemctl status toploong-hdddb-refresh.timer
 systemctl status toploong-control-panel.service
 ```
 
-确认三份 DTB 一致、24+1 盘位映射正确、Disk ID 与更新前一致、现有 md 成员未发生意外变化、面板配置为 `TOPLOONG_24_Bay-1X1`，并检查 StoragePanel 与 Arc Control UI。完成这些检查之前，不要进行在线换盘或热插拔验收。
+确认三份 DTB 一致、24+1 盘位映射正确、Disk ID 与更新前一致、现有 md 成员未发生意外变化、面板配置与布局一致（三块 NVMe 从 1X1 扩容时应为 `TOPLOONG_24_Bay-1X3`），并检查 StoragePanel 与 Arc Control UI。完成这些检查之前，不要进行在线换盘或热插拔验收。
 
 <a id="m2"></a>
-## DSM 在线热补丁与 Arc Control 选项恢复
+## RC2 面板行为
+
+- SA6400 检测到 25 个内置槽时优先使用拓普龙布局。显式指定的其他 HDD 布局仍走 Arc 原有流程。
+- 启动时比较已保存布局、Arc 自动检测容量和 Linux NVMe 控制器数量。保留足够大的已保存布局，不会因为临时掉盘而自动缩小。新增控制器在下次面板生成时生效。控制器数不保证等同于可用盘数。
+- Arc Control 手选正整数布局立即优先，最多 16 槽。不要选 1X0。手选容量不足时下次自动生成会扩容。7 槽等非菜单尺寸可能无法在 Arc Control 中回显。
+- 只调整内置 M.2 区域。已识别的拓普龙 JS 和 gzip 分别修改，写入前备份到 `/root/toploong-panel-rc2/`。首次从普通面板生成时仍校验已知版本，未知差异会停止。
+- Arc Control 注入服务执行失败时每隔 15 秒重试，180 秒内最多启动 5 次。服务未被触发或套件稍后覆盖文件时仍需手工检查。未自动清理浏览器缓存。
+
+### RC1 旧版在线热补丁记录（RC2 跳过）
 
 2026-12-13 实机记录：DSM 设备列表已识别三块 M.2，面板只显示一槽。应用 [Hotfix V2](../toploong_m2_v2.py) 后，换用另一浏览器观察到 M.2 1、2、3 横向排列，前置 24 槽和 Internal SSD 25 号位仍在。此项仅验证显示，未验证重启持久性、逐盘点击映射或完整阵列状态。
 
-### 已有拓普龙 24+1 布局时
+#### 仅适用于仍在使用 RC1 的 24+1 布局
 
 在 DSM 上将脚本放到管理员控制的目录，以 root 在该目录运行。先执行 `python3 toploong_m2_v2.py check`。确认输出包含 `CHECK OK`、预期目标文件及 `native: 1X1` 后再应用。若已是 1X3，跳过应用。
 
@@ -98,13 +110,15 @@ grep -l TOPLOONG_24_Bay /var/packages/arc-control/target/app/ui/arc-control.*.js
 
 ## Arc 归档回滚
 
+归档回滚不会重置 DSM 内的面板配置。如果准备回到 RC1，请先在仍运行 RC2 的 DSM 中使用 Arc Control 选择 TOPLOONG_24_Bay 和 1X1，确认保存成功。RC1 仍可能因自动检测到多个槽而拒绝生成面板。
+
 在 Arc Config Mode、Build Loader 之前执行：
 
 ```sh
 sh /tmp/toploong_integration_v32.sh restore
 ```
 
-回滚会先核对当前两个归档与 V3.2 安装后的哈希，再恢复对应备份中的原始归档。若当前归档已被其他更新或手工操作改变，回滚会拒绝执行。恢复后重新 Build Loader，再启动 DSM。
+回滚会先核对当前两个归档与 V3.2 安装后的哈希，再恢复对应备份中的原始归档。若当前归档已被其他更新或手工操作改变，回滚会拒绝执行。从 RC1 升级后首次 restore 回到 RC1，第二次 restore 才回到原始 Addons。全新安装仅需一次。恢复至目标版本后重新 Build Loader，再启动 DSM。
 
 ## 兼容策略与限制
 
