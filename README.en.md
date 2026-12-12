@@ -4,6 +4,10 @@
 
 [中文](README.md) · [V3.1 installation & rollback](docs/integration-v31.md) · [Release notes](docs/release-v3.1.0.md)
 
+## V3.2.0-rc1 and the optional DSM M.2 hotfix
+
+The [ARC installer](toploong_integration_v32.sh) stages both addons before installation. The separate [DSM hotfix](toploong_m2_v2.py) displayed three M.2 slots alongside the 24 front bays and internal bay 25 on the target machine. It leaves the saved 1X1 layout unchanged. After a rebuild, check the layout again. See the [procedure and rollback](docs/integration-v32.md#m2). Full cold-boot validation remains pending.
+
 ## V3.1 / v3.1.0 — hardware-validated on 2026-11-29
 
 The recommended version for the exact tested setup is [V3.1](toploong_integration_v31.sh). It retains V3's guarded automatic ADD remap and replaces stale negotiated-linkrate checks with SES configuration/status/AES slot mapping and endpoint cross-checks. No manual RC1 authorization, synthetic udev ADD or native rule changes.
