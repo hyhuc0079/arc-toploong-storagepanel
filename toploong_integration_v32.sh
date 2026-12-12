@@ -1,11 +1,11 @@
 #!/bin/sh
-# TOPLOONG ARC Integration V3.2.0-rc1
+# TOPLOONG ARC Integration V3.2.0-rc2
 # ARC Config Mode only. Structural adapter for compatible ARC Addons releases.
 # Offline archive checks only; hardware acceptance is still required.
 set -eu
 umask 077
 
-VERSION='3.2.0-rc1'
+VERSION='3.2.0-rc2'
 P3=${TOPLOONG_P3:-/mnt/p3}
 ACTION=${1:-check}
 case "$ACTION" in check|apply|restore) ;; *) echo "usage: $0 check|apply|restore" >&2; exit 2 ;; esac
@@ -51,6 +51,13 @@ if [ "$ACTION" = restore ]; then
   read old_d old_p new_d new_p < "$B/hashes"
   [ "$(hash_file "$B/disks.tgz")" = "$old_d" ] && [ "$(hash_file "$B/storagepanel.tgz")" = "$old_p" ] || fail 'saved original archive hash mismatch'
   [ "$(hash_file "$D")" = "$new_d" ] && [ "$(hash_file "$P")" = "$new_p" ] || fail 'installed archives changed; refusing rollback'
+  if [ -f "$B/previous" ]; then
+    PREV=$(cat "$B/previous")
+    case "$PREV" in */*|*..*) fail 'unsafe backup chain' ;; toploong-integration-backup-v32-*) ;; *) fail 'invalid previous backup' ;; esac
+    read prev_d prev_p prev_new_d prev_new_p < "$P3/$PREV/hashes"
+    [ "$prev_new_d" = "$old_d" ] && [ "$prev_new_p" = "$old_p" ] || fail 'previous backup does not match RC1'
+    printf '%s\n' "$PREV" > "$LATEST.new"
+  fi
   cp -p "$D" "$D.toploong-v32-current"
   cp -p "$P" "$P.toploong-v32-current"
   cp -p "$B/disks.tgz" "$D.toploong-v32-restore"
@@ -62,23 +69,46 @@ if [ "$ACTION" = restore ]; then
     fail 'restore commit failed; current archives reinstated'
   fi
   rm -f "$D.toploong-v32-current" "$P.toploong-v32-current"
-  rm -f "$LATEST"
+  if [ -f "$B/previous" ]; then
+    mv -f "$LATEST.new" "$LATEST"
+  else
+    rm -f "$LATEST"
+  fi
   sync
-  echo "RESTORE OK: original ARC disks and storagepanel archives restored from $BNAME"
+  echo "RESTORE OK: previous ARC disks and storagepanel archives restored from $BNAME"
   echo 'Return to Arc menu, Build Loader, then Boot DSM.'
   exit 0
 fi
 
-# Idempotent success when both current archives match the last V3.2 output.
+# Upgrade a verified RC1 pair from its pristine inputs. Never patch patched disks.sh.
+INPUT_D=$D
+INPUT_P=$P
+PREVIOUS=
+ORIG_D=$(hash_file "$D")
+ORIG_P=$(hash_file "$P")
 if [ -f "$LATEST" ]; then
   LAST_NAME=$(cat "$LATEST")
   case "$LAST_NAME" in toploong-integration-backup-v32-*) ;; *) fail 'invalid existing V3.2 backup pointer' ;; esac
+  case "$LAST_NAME" in */*|*..*) fail 'unsafe backup pointer' ;; esac
   LAST="$P3/$LAST_NAME"
   if [ -f "$LAST/hashes" ]; then
     read last_old_d last_old_p last_new_d last_new_p < "$LAST/hashes"
-    if [ "$(hash_file "$D")" = "$last_new_d" ] && [ "$(hash_file "$P")" = "$last_new_p" ]; then
-      echo "TOPLOONG Integration V$VERSION already installed (backup $LAST_NAME)"
-      exit 0
+    if [ "$ORIG_D" = "$last_new_d" ] && [ "$ORIG_P" = "$last_new_p" ]; then
+      [ "$(cat "$LAST/disks.path")" = "$D" ] && [ "$(cat "$LAST/storagepanel.path")" = "$P" ] || fail 'addon paths changed'
+      [ "$(hash_file "$LAST/disks.tgz")" = "$last_old_d" ] && [ "$(hash_file "$LAST/storagepanel.tgz")" = "$last_old_p" ] || fail 'backup hash mismatch'
+      case "$(head -1 "$LAST/manifest")" in
+        "TOPLOONG ARC Integration V$VERSION")
+          echo "TOPLOONG Integration V$VERSION already installed (backup $LAST_NAME)"
+          exit 0 ;;
+        "TOPLOONG ARC Integration V3.2.0-rc1")
+          PREVIOUS=$LAST_NAME
+          INPUT_D=$LAST/disks.tgz
+          INPUT_P=$LAST/storagepanel.tgz
+          echo 'Staging RC1 upgrade from verified stock archives' ;;
+        *) fail 'unexpected installed version' ;;
+      esac
+    elif [ "$ORIG_D" = "$last_new_d" ] || [ "$ORIG_P" = "$last_new_p" ]; then
+      fail 'only one installed archive matches the last backup'
     fi
   fi
 fi
@@ -86,8 +116,6 @@ fi
 ARC_VERSION=$(cat /mnt/p1/ARC-VERSION 2>/dev/null || echo unknown)
 ARC_BUILD=$(cat /mnt/p1/ARC-BUILD 2>/dev/null || echo unknown)
 ADDONS_VERSION=$(cat "$P3/addons/VERSION" 2>/dev/null || echo unknown)
-ORIG_D=$(hash_file "$D")
-ORIG_P=$(hash_file "$P")
 SCRIPT_DIR=$(CDPATH= cd "$(dirname "$0")" && pwd)
 WORK=$(mktemp -d /tmp/toploong-v32.XXXXXX)
 trap 'rm -rf "$WORK"' EXIT
@@ -129,8 +157,8 @@ CONTROL_HELPER=$(find_named "$PAYLOAD" 'toploong-control-panel.py')
 CONTROL_SERVICE=$(find_named "$PAYLOAD" 'toploong-control-panel.service')
 
 mkdir -p "$WORK/disks" "$WORK/panel"
-tar -xzf "$D" -C "$WORK/disks" || fail 'cannot extract current disks addon'
-tar -xzf "$P" -C "$WORK/panel" || fail 'cannot extract current storagepanel addon'
+tar -xzf "$INPUT_D" -C "$WORK/disks" || fail 'cannot extract current disks addon'
+tar -xzf "$INPUT_P" -C "$WORK/panel" || fail 'cannot extract current storagepanel addon'
 DS="$WORK/disks/root/usr/bin/disks.sh"
 DI="$WORK/disks/install.sh"
 PS="$WORK/panel/root/usr/bin/storagepanel.sh"
@@ -196,16 +224,47 @@ awk -v frag="$WORK/panel-count.fragment" '
     close(frag)
     next
   }
+  /IDX \/ 8 \+ 1/ {
+    sub(/IDX \/ 8 \+ 1/, "(IDX + 7) / 8")
+    ceiling++
+  }
+  /^  while .*IDX.*-le 60 .*do$/ {
+    print "  if [ \"${_UNIQUE}\" = synology_epyc7002_sa6400 ] && [ \"${IDX:-0}\" = 25 ]; then echo TOPLOONG_24_Bay; return; fi"
+    auto++
+  }
   {print}
-' "$PS" > "$WORK/panel-count.sh"
+  END {if(auto!=1 || ceiling!=1) exit 1}
+' "$PS" > "$WORK/panel-count.sh" || fail 'StoragePanel auto profile anchor changed'
 cat "$WORK/panel-count.sh" > "$PS"
 
 [ "$(grep -Fc '/usr/bin/arc-backup.sh take "${FILE_GZ}" || exit 0' "$PS")" = 1 ] || fail 'StoragePanel backup anchor changed'
 cat > "$WORK/panel-custom-start.fragment" <<'FRAGMENT'
 _TL_CUSTOM=0
 _TL_LIVE_JS="${FILE_JS}"
+if [ -z "${1:-}" ] && [ "${SAVED_HDD_BAY}" = TOPLOONG_24_Bay ]; then
+  HDD_BAY=TOPLOONG_24_Bay
+fi
 if [ "${HDD_BAY}" = TOPLOONG_24_Bay ]; then
-  [ "${_UNIQUE}" = synology_epyc7002_sa6400 ] && [ "${SSD_BAY}" = 1X1 ] || { echo 'TOPLOONG requires SA6400 and M.2 1X1'; exit 1; }
+  [ "${_UNIQUE}" = synology_epyc7002_sa6400 ] || { echo 'TOPLOONG requires SA6400'; exit 1; }
+  # Preserve Arc's saved/DTB capacity. Detect additional controllers on split PCIe cards.
+  _TL_SIZE="${SSD_BAY}"
+  if [ -n "${2:-}" ] && [ "${2^^}" != "$_TL_SIZE" ]; then echo 'Invalid manual M.2 layout'; exit 1; fi
+  if [ -z "${2:-}" ]; then
+    _TL_COUNT=0
+    for _TL_NVME in /sys/class/nvme/nvme[0-9]*; do
+      [ -d "$_TL_NVME" ] || continue
+      _TL_COUNT=$((_TL_COUNT + 1))
+    done
+    [ "$_TL_SIZE" != 1X0 ] || _TL_SIZE=1X1
+    if [ "$_TL_COUNT" -gt "$(_ssd_bay_to_count "$_TL_SIZE")" ]; then
+      if [ "$_TL_COUNT" -le 8 ]; then _TL_SIZE="1X$_TL_COUNT"
+      else _TL_SIZE="$(( (_TL_COUNT + 7) / 8 ))X8"; fi
+    fi
+  fi
+  [[ "$_TL_SIZE" =~ ^[1-9][0-9]?X[1-9][0-9]?$ ]] && [ "$(_ssd_bay_to_count "$_TL_SIZE")" -le 16 ] || { echo "Invalid M.2 layout: $_TL_SIZE"; exit 1; }
+  # Keep upstream sed at the known baseline. Resize only nativeMDot2 afterwards.
+  SSD_BAY=1X1
+  echo "TOPLOONG 24+1 M.2 target $_TL_SIZE"
   _TL_CUSTOM=1
   HDD_BAY=RACK_24_Bay
   _TL_WORK="$(mktemp -d /tmp/toploong-panel.XXXXXX)" || exit 1
@@ -214,6 +273,10 @@ if [ "${HDD_BAY}" = TOPLOONG_24_Bay ]; then
 fi
 FRAGMENT
 awk -v frag="$WORK/panel-custom-start.fragment" '
+  /^echo "storagepanel set to / {
+    print "[ \"$_TL_CUSTOM\" = 1 ] || " $0
+    next
+  }
   index($0, "arc-backup.sh take") && index($0, "FILE_GZ") && index($0, "|| exit 0") {
     print
     while ((getline l < frag)>0) print l
@@ -229,7 +292,8 @@ cat "$WORK/panel-backup.sh" > "$PS"
 # Replace only the final gzip publication; earlier calls initialize/wait for DSM files.
 cat > "$WORK/panel-custom-final.fragment" <<'FRAGMENT'
 if [ "${_TL_CUSTOM}" = 1 ]; then
-  python3 /usr/bin/toploong-panel.py install-generated "${FILE_JS}" "${_TL_LIVE_JS}" || exit 1
+  python3 /usr/bin/toploong-panel.py install-generated "${FILE_JS}" "${_TL_LIVE_JS}" "$_TL_SIZE" || exit 1
+  SSD_BAY="$_TL_SIZE"
   HDD_BAY=TOPLOONG_24_Bay
 else
   gzip -c "${FILE_JS}" >"${FILE_GZ}"
@@ -249,6 +313,101 @@ awk -v frag="$WORK/panel-custom-final.fragment" '
   }
 ' "$PS" > "$WORK/panel-final.sh" || fail 'StoragePanel final gzip anchor changed'
 cat "$WORK/panel-final.sh" > "$PS"
+
+# Keep the pinned V2 profile and atomic writer. Replace the fixed publication step.
+grep -q '^def install_generated(source, js):' "$PANEL_HELPER" || fail 'panel helper anchor changed'
+sed -i "s/if digest(data) != EXPECTED:/if digest(data) not in (EXPECTED, '9224a6777d9e11ece479904a6684fcd2ce979f665713ddcd76265e1a9a98fa76'):/" "$PANEL_HELPER"
+sed -i '/^def install_generated(source, js):/,$d' "$PANEL_HELPER"
+cat >> "$PANEL_HELPER" <<'PYTHON'
+import re
+import sys
+
+BACKUP = Path("/root/toploong-panel-rc2")
+
+NATIVE = b'nativeMDot2:{slotClass:"native",slotLocation:"Native M.2",'
+PROFILE = b'containerName:"TOPLOONG-24+1"'
+GRID = re.compile(rb'(driveShape:"Mdot2-shape",major:"row",rowDir:"UD",colDir:"LR",driveSection:\[\{top:14,left:18,rowCnt:)\d+,colCnt:\d+(?=,xGap:6,yGap:6\}\]\})')
+
+
+def resize(data, size):
+    if not re.fullmatch(r'[1-9][0-9]?X[1-9][0-9]?', size):
+        raise ValueError('Invalid M.2 dimensions')
+    rows, cols = map(int, size.split('X'))
+    if rows * cols > 16:
+        raise ValueError('Too many M.2 slots')
+    for marker in (PROFILE, NATIVE, b'RACK_25_Bay_1-M2X1'):
+        if data.count(marker) != 1:
+            raise ValueError('Missing or ambiguous TOPLOONG marker: %r' % marker)
+    if MODEL.encode() not in data:
+        raise ValueError('SA6400 missing')
+    start = data.index(NATIVE)
+    end = data.index(b'}', start) + 3
+    part = data[start:end]
+    match = GRID.search(part)
+    if not match or len(part) > 600:
+        raise ValueError('Unknown native M.2 layout')
+    return data[:start+match.end(1)] + ('%d,colCnt:%d' % (rows, cols)).encode() + data[start+match.end():]
+
+
+def backup_pair(js, old):
+    # Keep both originals, even when DSM has different compressed content.
+    key = digest((digest(old[0]) + digest(old[1])).encode())
+    folder = BACKUP / key
+    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    for name, data in zip((js.name, js.name + '.gz'), old):
+        path = folder / name
+        if not path.exists():
+            with path.open('xb') as f:
+                f.write(data)
+                f.flush()
+                os.fsync(f.fileno())
+        if path.read_bytes() != data:
+            raise RuntimeError('Panel backup verification failed')
+    print('Panel backup:', folder)
+
+
+def install_generated(source, js, size):
+    gz = Path(str(js) + '.gz')
+    if any(p.is_symlink() or not p.is_file() for p in (js, gz)):
+        raise ValueError('Expected regular JS and gzip files')
+    old = js.read_bytes(), gz.read_bytes()
+    plain = old[0], gzip.decompress(old[1])
+    if all(PROFILE in data for data in plain):
+        # Preserve independent DSM variants, including NVMe-volume changes.
+        outputs = tuple(resize(data, size) for data in plain)
+    else:
+        if plain[0] != plain[1] or any(b'TOPLOONG' in d for d in plain):
+            raise ValueError('Inconsistent unpatched StorageManager files')
+        raw = source.read_bytes()
+        out = resize(patch(raw), size)
+        outputs = out, out
+    target = outputs[0], (old[1] if outputs[1] == plain[1] else gzip.compress(outputs[1], mtime=0))
+    def read():
+        return js.read_bytes(), gz.read_bytes()
+    if target != old:
+        backup_pair(js, old)
+    if read() != old:
+        raise RuntimeError('Panel changed during staging')
+    written = []
+    try:
+        for i, path in enumerate((js, gz)):
+            if old[i] != target[i]:
+                atomic_write(path, target[i])
+                written.append((path, old[i]))
+        if read() != target or gzip.decompress(target[1]) != outputs[1]:
+            raise RuntimeError('Panel verification failed')
+    except BaseException:
+        for path, original in reversed(written):
+            atomic_write(path, original)
+        raise
+    print('TOPLOONG 24+1 native M.2', size, digest(outputs[0]))
+
+
+if __name__ == '__main__':
+    if len(sys.argv) != 5 or sys.argv[1] != 'install-generated':
+        raise SystemExit('usage: toploong-panel.py install-generated stock.js live.js ROWSxCOLS')
+    install_generated(Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4])
+PYTHON
 
 # Discover Arc Control's hashed JS bundle at runtime instead of pinning its hash.
 [ "$(grep -Fc "BUNDLE = 'arc-control.82f22778.js'" "$CONTROL_HELPER")" = 1 ] || fail 'Arc Control helper template changed'
@@ -277,7 +436,12 @@ cat "$WORK/control-helper.py" > "$CONTROL_HELPER"
 mkdir -p "$WORK/panel/root/usr/bin" "$WORK/panel/root/usr/lib/systemd/system/multi-user.target.wants"
 cp "$PANEL_HELPER" "$WORK/panel/root/usr/bin/toploong-panel.py"
 cp "$CONTROL_HELPER" "$WORK/panel/root/usr/bin/toploong-control-panel.py"
-cp "$CONTROL_SERVICE" "$WORK/panel/root/usr/lib/systemd/system/toploong-control-panel.service"
+sed '/^Type=oneshot$/a\
+Restart=on-failure\
+RestartSec=15s
+/^\[Unit\]$/a\
+StartLimitIntervalSec=180\
+StartLimitBurst=5' "$CONTROL_SERVICE" > "$WORK/panel/root/usr/lib/systemd/system/toploong-control-panel.service"
 chmod 755 "$WORK/panel/root/usr/bin/toploong-panel.py" "$WORK/panel/root/usr/bin/toploong-control-panel.py"
 chmod 644 "$WORK/panel/root/usr/lib/systemd/system/toploong-control-panel.service"
 ln -sfn /usr/lib/systemd/system/toploong-control-panel.service "$WORK/panel/root/usr/lib/systemd/system/multi-user.target.wants/toploong-control-panel.service"
@@ -360,10 +524,12 @@ fi
 # Commit both Addons only after the complete staged pipeline passes.
 [ "$(hash_file "$D")" = "$ORIG_D" ] && [ "$(hash_file "$P")" = "$ORIG_P" ] || fail 'real Addons changed during staging; refusing commit'
 STAMP=$(date +%Y%m%d%H%M%S)
-BNAME="toploong-integration-backup-v32-${ADDONS_VERSION}-${STAMP}"
+case "$ADDONS_VERSION" in *[!a-zA-Z0-9._-]*) fail 'unsafe Addons version' ;; esac
+BNAME="toploong-integration-backup-v32-rc2-${ADDONS_VERSION}-${STAMP}"
 B="$P3/$BNAME"
 [ ! -e "$B" ] || fail 'backup directory collision; retry apply'
 mkdir "$B"
+if [ -n "$PREVIOUS" ]; then printf '%s\n' "$PREVIOUS" > "$B/previous"; fi
 cp -p "$D" "$B/disks.tgz"
 cp -p "$P" "$B/storagepanel.tgz"
 [ "$(hash_file "$B/disks.tgz")" = "$ORIG_D" ] && [ "$(hash_file "$B/storagepanel.tgz")" = "$ORIG_P" ] || fail 'backup archive verification failed'
