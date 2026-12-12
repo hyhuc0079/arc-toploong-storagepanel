@@ -4,7 +4,9 @@
 
 [English](README.en.md) · [V3.1 安装、验证及回滚](docs/integration-v31.md) · [发行说明](docs/release-v3.1.0.md) · [技术原理](docs/dts-mapping.md)
 
-## V3.2.0-rc1 — ARC 结构化适配器预览
+## V3.2.0-rc1 — ARC 结构化适配器与 M.2 三槽热补丁
+
+实机已确认前置 24 槽、Internal SSD 25 号位和三块 M.2 同时显示。已有 24+1 布局的用户可单独使用 [DSM 热补丁](toploong_m2_v2.py)，按[检查、应用和回滚步骤](docs/integration-v32.md#m2)操作。热补丁固定显示一行三槽，重建面板后可能需要重新应用。
 
 [安装脚本](toploong_integration_v32.sh) · [安装、验证与回滚](docs/integration-v32.md) · [RC1 发行说明](docs/release-v3.2.0-rc1.md)
 

@@ -6,7 +6,7 @@
 
 V3.2 将原来依赖固定 ARC Addons 文件哈希的安装方式，改为**运行时读取当前 Addons、按结构锚点适配**。当前源码基线为 ARC 4.2.16 / Addons 26.12.02。
 
-- 不预先写死上游 `disks/all.tgz`、`storagepanel/all.tgz` 或 StoragePanel JS 的哈希。
+- 不预先写死上游 `disks/all.tgz`、`storagepanel/all.tgz`  的哈希。DSM 端首次生成 24+1 面板仍校验已知 JS 哈希。
 - 动态磁盘补丁必须零 fuzz 匹配；关键函数、安装入口和面板注入点必须唯一匹配。
 - Arc Control 的带哈希 JS bundle 在 DSM 运行时按文件名及 source map 动态发现。
 - 已知结构可自动适配；未知结构、锚点缺失或重复时 fail closed，不尝试猜测式修改。
@@ -30,7 +30,7 @@ V3.2 将原来依赖固定 ARC Addons 文件哈希的安装方式，改为**运�
 ```sh
 cd /tmp
 curl -4 -fL --connect-timeout 10 --max-time 120 \
-  https://raw.githubusercontent.com/hyhuc0079/arc-toploong-storagepanel/v3.2-rc1/toploong_integration_v32.sh \
+  https://raw.githubusercontent.com/hyhuc0079/arc-toploong-storagepanel/main/toploong_integration_v32.sh \
   -o toploong_integration_v32.sh
 
 sh /tmp/toploong_integration_v32.sh check
@@ -66,7 +66,37 @@ systemctl status toploong-control-panel.service
 
 确认三份 DTB 一致、24+1 盘位映射正确、Disk ID 与更新前一致、现有 md 成员未发生意外变化、面板配置为 `TOPLOONG_24_Bay-1X1`，并检查 StoragePanel 与 Arc Control UI。完成这些检查之前，不要进行在线换盘或热插拔验收。
 
-## 回滚
+<a id="m2"></a>
+## DSM 在线热补丁与 Arc Control 选项恢复
+
+2026-12-13 实机记录：DSM 设备列表已识别三块 M.2，面板只显示一槽。应用 [Hotfix V2](../toploong_m2_v2.py) 后，换用另一浏览器观察到 M.2 1、2、3 横向排列，前置 24 槽和 Internal SSD 25 号位仍在。此项仅验证显示，未验证重启持久性、逐盘点击映射或完整阵列状态。
+
+### 已有拓普龙 24+1 布局时
+
+在 DSM 上将脚本放到管理员控制的目录，以 root 在该目录运行。先执行 `python3 toploong_m2_v2.py check`。确认输出包含 `CHECK OK`、预期目标文件及 `native: 1X1` 后再应用。若已是 1X3，跳过应用。
+
+```sh
+python3 toploong_m2_v2.py apply
+python3 toploong_m2_v2.py check
+```
+
+脚本分别检查 JS 和 gzip 解压内容，只改已识别的拓普龙版本中的内置 M.2 列数。实机两份内容相差 155 字节。保留 `/root/toploong-m2-1x3-v2/` 中的原始备份。需要撤销时执行 `python3 toploong_m2_v2.py rollback`，若校验失败请保留备份并检查套件版本。
+
+热补丁固定为 1X3，不改 DTS、磁盘或 Arc 配置。RC1 安装器的拓普龙模式仍限定 1X1，不能在 Arc Control 中提交 1X3。重启、重新生成面板或更新套件后先重新检查，避免覆盖新版文件。
+
+### 下拉列表缺少 TOPLOONG_24_Bay 时
+
+先查看 `cat /usr/arc/storagepanel.conf`。如果配置仍是 `TOPLOONG_24_Bay-1X1`，不要保存界面回退的 TOWER 默认值。以 root 检查 Arc Control 前端，检查成功才恢复选项：
+
+```sh
+python3 /usr/bin/toploong-control-panel.py check &&
+  python3 /usr/bin/toploong-control-panel.py apply
+grep -l TOPLOONG_24_Bay /var/packages/arc-control/target/app/ui/arc-control.*.js
+```
+
+此操作只恢复下拉选项和预览图。可用 `python3 /usr/bin/toploong-control-panel.py restore` 单独撤销。若文件已更新而页面仍旧，先用全新浏览器会话复核。在开发者工具 Network 中确认实际响应包含 `TOPLOONG_24_Bay`。启动时未注入的原因尚未确认。
+
+## Arc 归档回滚
 
 在 Arc Config Mode、Build Loader 之前执行：
 
